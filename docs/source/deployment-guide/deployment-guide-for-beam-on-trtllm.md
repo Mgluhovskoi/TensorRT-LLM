@@ -17,7 +17,10 @@ Both recipes add the DFlash2 drafter for speculative decoding and store the targ
 drafter's KV caches as FP8 with an explicit per-layer scale table. Both provide streaming and
 non-streaming text chat completions through the native OpenAI-compatible server.
 
-The eager recipes provide a baseline. The native `-go.yaml` variants use grouped GPU expert dispatch, decode CUDA graphs and DFlash2 overlap. Context-containing steps run eagerly.
+The eager recipes provide a baseline. The native `-go.yaml` variants use grouped GPU expert dispatch, decode CUDA graphs and DFlash2 overlap. At startup, the executor captures eligible generation steps for the configured batch sizes
+(1, 2, 4, 8, 16, 32 and 64). During serving, a batch can replay a padded graph when its
+draft cache is eligible for reuse. Context-containing steps and requests requiring private
+draft history run eagerly.
 
 Tool calling is unsupported with `reasoning_parser: beam_harmony_text`.
 Chat Completions and Responses reject nonempty `tools` lists with HTTP 400 before

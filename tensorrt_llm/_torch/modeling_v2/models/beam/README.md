@@ -117,7 +117,10 @@ retains TRTLLM attention. Accepted proposals must match the target's greedy choi
 on the verification logits; independent ordinary and speculative runs can still
 diverge at near ties when GEMM/collective shapes change.
 
-The native aggregated and generation-worker `-go.yaml` recipes enable decode CUDA graphs and overlap. Context-containing steps run eagerly. The bounded eager
+The native aggregated and generation-worker `-go.yaml` recipes enable decode CUDA graphs and overlap. At startup, the executor captures eligible generation steps for the configured batch sizes
+(1, 2, 4, 8, 16, 32 and 64). During serving, a batch can replay a padded graph when its
+draft cache is eligible for reuse. Context-containing steps and requests requiring private
+draft history run eagerly. The bounded eager
 timing measurements are not a production throughput claim.
 
 ## Optional FP8 KV cache
