@@ -57,7 +57,7 @@ STAGED_INPUTS = {
 }
 DATASET_RELATIVE_DIR = "datasets/openai/gsm8k"
 
-RECIPE_RELATIVE_PATH = "examples/configs/curated/beam-nvfp4-dflash2-fp8kv-aggregated.yaml"
+RECIPE_RELATIVE_PATH = "examples/configs/curated/beam-nvfp4-dflash2-fp8kv-aggregated-go.yaml"
 BUNDLED_KV_SCALES = "examples/configs/curated/beam-1.0-nvfp4-dflash2-kv-scales.json"
 DRAFTER_PLACEHOLDER = "<DRAFTER_CHECKPOINT>"
 REASONING_PARSER = "beam_harmony_text"

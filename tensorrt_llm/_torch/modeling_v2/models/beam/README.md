@@ -21,7 +21,7 @@ implementation.
 | Attention | TRTLLM backend; 512-token sliding attention and full attention according to the checkpoint's layer schedule |
 | KV cache | BF16 by default; opt-in FP8 E4M3 for target and drafter with explicit per-layer scales; native `KVCacheManagerV2`, full-block prefix reuse |
 | Generation | Native `TorchSampler` for ordinary decoding; native DFlash worker and speculative sampler for optional DFlash2 greedy decoding |
-| Execution | Eager; CUDA graphs, overlap scheduling, and chunked prefill disabled |
+| Execution | Eager or decode CUDA graphs with overlap; chunked prefill disabled |
 | Serving | `trtllm-serve`: one aggregated server, or a context and a generation worker behind `trtllm-serve disaggregated`; streaming and non-streaming text |
 
 The expert provider currently dispatches selected experts in a host-driven loop.
@@ -109,8 +109,7 @@ shares the target's embedding and vocabulary head. The drafter's five KV layers
 are placed in the target's `KVCacheManagerV2` after the target's 52 layers, so one
 KV-cache capacity holds both models' context. Seven proposals per step (eight
 target verification rows) is the only draft length the target serves; selection
-refuses other draft lengths, schedules, rejection sampling and the overlap
-scheduler.
+refuses other draft lengths, schedules and rejection sampling.
 
 Non-causal windowed draft block attention uses Torch SDPA over the drafter's
 paged KV layers because TRTLLM-Gen does not support that mask. Target verification
@@ -118,7 +117,7 @@ retains TRTLLM attention. Accepted proposals must match the target's greedy choi
 on the verification logits; independent ordinary and speculative runs can still
 diverge at near ties when GEMM/collective shapes change.
 
-CUDA graphs and overlap scheduling are disabled by this target. The bounded eager
+The native aggregated and generation-worker `-go.yaml` recipes enable decode CUDA graphs and overlap. Context-containing steps run eagerly. The bounded eager
 timing measurements are not a production throughput claim.
 
 ## Optional FP8 KV cache
@@ -247,5 +246,5 @@ manual-only and must not be registered in L0, nightly or long-running CI.
   live in the test tree alongside their generated-input tests.
 
 Other GPU architectures, parallel layouts, other speculative modes,
-CUDA graphs, overlap scheduling, chunked prefill and tool calling are not
+chunked prefill and tool calling are not
 qualified by this implementation.

@@ -22,8 +22,8 @@ from unittest import mock
 import pytest
 import yaml
 
-from tensorrt_llm._torch.modeling_v2.models.beam.full_model_nvfp4__sm_103__tp4 import (  # noqa: E501
-    weights,
+from tensorrt_llm._torch.modeling_v2.models.beam.full_model_nvfp4__sm_103__tp4 import (
+    weights,  # noqa: E501
 )
 from tensorrt_llm._torch.models.checkpoints.beam.checkpoint_loader import (
     BEAM_NVFP4_CHECKPOINT_FORMAT,
@@ -37,7 +37,7 @@ _ENV = weights.KV_CACHE_SCALES_ENV
 _REPO = Path(__file__).resolve().parents[7]
 _RECIPES = {
     mode: _REPO / f"examples/configs/curated/beam-nvfp4-dflash2-fp8kv-{mode}.yaml"
-    for mode in ("aggregated", "disagg-ctx", "disagg-gen")
+    for mode in ("aggregated", "aggregated-go", "disagg-ctx", "disagg-gen", "disagg-gen-go")
 }
 _TARGET_SCALES = {"layers": 52, "scales": {str(i): 1.0 for i in range(52)}}
 _DRAFT_SCALES = {"layers": 5, "scales": {"0": 2.0, "1": 2.0, "2": 2.0, "3": 8.0, "4": 4.0}}
@@ -501,8 +501,13 @@ _CAPACITY = {
 
 
 def _expected_settings(mode: str) -> dict:
-    batch, max_tokens = _CAPACITY[mode]
-    return {**_COMMON, "max_batch_size": batch, "kv": {**_KV, "max_tokens": max_tokens}}
+    batch, max_tokens = _CAPACITY[mode.removesuffix("-go")]
+    expected = {**_COMMON, "max_batch_size": batch, "kv": {**_KV, "max_tokens": max_tokens}}
+    if mode.endswith("-go"):
+        expected.update(
+            disable_overlap_scheduler=False, cuda_graph_config=([1, 2, 4, 8, 16, 32, 64], True)
+        )
+    return expected
 
 
 def _engine_tokenizer(args):
@@ -516,6 +521,12 @@ def _effective(args) -> dict:
     transceiver = args.cache_transceiver_config
     return {
         **{name: getattr(args, name) for name in _COMMON},
+        "cuda_graph_config": (
+            args.cuda_graph_config.batch_sizes,
+            args.cuda_graph_config.enable_padding,
+        )
+        if args.cuda_graph_config is not None
+        else None,
         "kv": {name: getattr(args.kv_cache_config, name) for name in _KV},
         "spec": (
             type(spec).__name__,
@@ -542,11 +553,12 @@ def test_recipe_effective_settings_through_trtllm_serve(tmp_path, cuda_shape, mo
     drafter = _drafter_dir(tmp_path / "drafter")
     config = _materialize(_RECIPES[mode], tmp_path, drafter)
     kwargs = _serve_llm_kwargs(model, config)
-    assert kwargs["cuda_graph_config"] is None and kwargs["enable_chunked_prefill"] is False
+    assert (kwargs["cuda_graph_config"] is not None) == mode.endswith("-go")
+    assert kwargs["enable_chunked_prefill"] is False
     args = TorchLlmArgs(**kwargs)
     assert Path(args.beam_kv_cache_scale_file) == tmp_path / "beam-1.0-nvfp4-dflash2-kv-scales.json"
     assert isinstance(_engine_tokenizer(args), TransformersTokenizer)
-    disagg = mode != "aggregated"
+    disagg = mode.startswith("disagg")
     assert _effective(args) == {
         **_expected_settings(mode),
         "spec": ("DFlashDecodingConfig", 7, drafter, "TRTLLM"),

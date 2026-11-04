@@ -17,8 +17,7 @@ Both recipes add the DFlash2 drafter for speculative decoding and store the targ
 drafter's KV caches as FP8 with an explicit per-layer scale table. Both provide streaming and
 non-streaming text chat completions through the native OpenAI-compatible server.
 
-This is a functional deployment baseline, not a throughput-optimized configuration: expert
-dispatch currently uses a host-driven loop, and execution is eager.
+The eager recipes provide a baseline. The native `-go.yaml` variants use grouped GPU expert dispatch, decode CUDA graphs and DFlash2 overlap. Context-containing steps run eagerly.
 
 Tool calling is unsupported with `reasoning_parser: beam_harmony_text`.
 Chat Completions and Responses reject nonempty `tools` lists with HTTP 400 before
@@ -70,7 +69,7 @@ directory on each worker.
 | Speculative decoding | DFlash2 drafter (`decoding_type: DFlash`), seven proposals per step (eight verification rows), TRTLLM draft attention, strict greedy verification |
 | KV cache | One `KVCacheManagerV2` holding the target's 52 and the drafter's 5 KV layers, FP8 E4M3 with the explicit scale table; full-block prefix reuse enabled, partial-block reuse disabled |
 | Attention backend | TRTLLM |
-| Execution | Eager: CUDA graphs, overlap scheduling and chunked prefill disabled |
+| Execution | Eager or native decode CUDA graphs with overlap; chunked prefill disabled |
 | Disaggregated KV transfer | Python cache transceiver over NIXL, 60,000 ms transfer timeout (both workers) |
 | Server | Native OpenAI-compatible server, one frontend, text-only |
 
@@ -81,6 +80,8 @@ The recipes under `examples/configs/curated/` hold these settings:
 | [`beam-nvfp4-dflash2-fp8kv-aggregated.yaml`](https://github.com/NVIDIA/TensorRT-LLM/blob/main/examples/configs/curated/beam-nvfp4-dflash2-fp8kv-aggregated.yaml) | Aggregated server |
 | [`beam-nvfp4-dflash2-fp8kv-disagg-ctx.yaml`](https://github.com/NVIDIA/TensorRT-LLM/blob/main/examples/configs/curated/beam-nvfp4-dflash2-fp8kv-disagg-ctx.yaml) | Disaggregated context worker |
 | [`beam-nvfp4-dflash2-fp8kv-disagg-gen.yaml`](https://github.com/NVIDIA/TensorRT-LLM/blob/main/examples/configs/curated/beam-nvfp4-dflash2-fp8kv-disagg-gen.yaml) | Disaggregated generation worker |
+| [`beam-nvfp4-dflash2-fp8kv-aggregated-go.yaml`](https://github.com/NVIDIA/TensorRT-LLM/blob/main/examples/configs/curated/beam-nvfp4-dflash2-fp8kv-aggregated-go.yaml) | Aggregated server with native decode graphs and overlap |
+| [`beam-nvfp4-dflash2-fp8kv-disagg-gen-go.yaml`](https://github.com/NVIDIA/TensorRT-LLM/blob/main/examples/configs/curated/beam-nvfp4-dflash2-fp8kv-disagg-gen-go.yaml) | Disaggregated generation worker with native decode graphs and overlap |
 
 Set `max_num_tokens` to an integer from 1 through 8192; `null` is not supported.
 Paged-context attention (cache reuse, chunked prefill, or supported speculative decoding)
@@ -122,7 +123,7 @@ Export these in the shell that starts each `trtllm-serve` worker. The MPI sessio
 
 ### Capacity and batching
 
-All three recipes use the same limits:
+The eager and graph-enabled recipes use the same limits:
 
 | Limit | Recipe value | Basis |
 |---|---|---|
@@ -341,6 +342,10 @@ for name in ("beam-nvfp4-dflash2-fp8kv-disagg-ctx.yaml",
     (out / name).write_text(yaml.safe_dump(config, sort_keys=False))
 PYTHON
 ```
+
+For native generation with decode graphs and overlap, substitute
+`beam-nvfp4-dflash2-fp8kv-disagg-gen-go.yaml` in both the private YAML preparation and the
+generation-worker launch command. The context worker uses its eager recipe.
 
 Provision each worker YAML and its adjacent scale JSON to its serving node. Keep the private
 YAMLs owner-readable only. The router signs handoffs with this key and the generation worker
@@ -580,7 +585,7 @@ speculative decoding) does not qualify this configuration.
   sizes, between fresh and reused-cache execution, between speculative and ordinary decoding,
   and between aggregated and disaggregated serving, because the target's own numerics differ
   across these execution shapes. Exact token parity across these modes is not established.
-- Tool calling, CUDA graphs, overlap scheduling, chunked prefill, attention data parallelism,
+- Tool calling, chunked prefill, attention data parallelism,
   other GPU architectures and other parallel layouts are not qualified by these recipes.
 
 The model's implementation and generated-input regression coverage are described in the

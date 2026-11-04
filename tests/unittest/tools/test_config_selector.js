@@ -372,8 +372,10 @@ test("recipe-page records link the page and configs and never form a command", (
     page.configs.map((config) => config.config_filename),
     [
       "beam-nvfp4-dflash2-fp8kv-aggregated.yaml",
+      "beam-nvfp4-dflash2-fp8kv-aggregated-go.yaml",
       "beam-nvfp4-dflash2-fp8kv-disagg-ctx.yaml",
       "beam-nvfp4-dflash2-fp8kv-disagg-gen.yaml",
+      "beam-nvfp4-dflash2-fp8kv-disagg-gen-go.yaml",
     ]
   );
   for (const config of page.configs) {
